@@ -24,7 +24,7 @@ import {
   TuiTextfieldComponent,
 } from '@taiga-ui/core';
 import { CalendarService, PublicHolidaysService, StorageService } from './services';
-import { catchError, EMPTY, map, Subject, switchMap, takeUntil, tap } from 'rxjs';
+import { catchError, filter, map, of, Subject, switchMap, takeUntil, tap } from 'rxjs';
 import { PublicHolidayResponse, PublicHolidaysResponse } from './interfaces';
 
 @Component({
@@ -75,7 +75,15 @@ export class App implements OnInit, OnDestroy {
   private readonly _yearSubject: Subject<number> = new Subject<number>();
   public readonly _year$ = this._yearSubject.asObservable().pipe(
     tap((year: number) => (this.year = year)),
-    switchMap((year: number) => this._publicHolidaysService.getPublicHolidays$(year)),
+    switchMap((year: number) =>
+      this._publicHolidaysService.getPublicHolidays$(year).pipe(
+        catchError(() => {
+          console.error('Failed to load public holidays');
+
+          return of([] as PublicHolidaysResponse);
+        }),
+      ),
+    ),
     map((holidays: PublicHolidaysResponse) =>
       holidays.map((holiday: PublicHolidayResponse) => {
         const parsedPublicHoliday: { month: number; day: number } =
@@ -88,11 +96,6 @@ export class App implements OnInit, OnDestroy {
       }),
     ),
     tap((holidays: { name: string; day: TuiDay }[]) => (this._publicHolidays = holidays)),
-    catchError(() => {
-      console.error('Failed to load public holidays');
-
-      return EMPTY;
-    }),
     tap(() => {
       this.isLoading = false;
 
@@ -110,7 +113,7 @@ export class App implements OnInit, OnDestroy {
     const loadedYearState: { allowance: number; taken: TuiDay[] } | void =
       this._storageService.loadYearState(this.year);
 
-    this.allowance = loadedYearState?.allowance || ALLOWANCE;
+    this.allowance = loadedYearState?.allowance ?? ALLOWANCE;
     this.taken = loadedYearState?.taken || [];
     this.months = this._calendarService.rebuildMonths(this.year);
     this.remaining = this.allowance - this.taken.length;
@@ -127,8 +130,9 @@ export class App implements OnInit, OnDestroy {
 
     this.allowanceControl.valueChanges
       .pipe(
-        tap((value: number | null) => {
-          this.allowance = value || ALLOWANCE;
+        filter((value: number | null): value is number => value !== null),
+        tap((value: number) => {
+          this.allowance = value;
           this.remaining = this.allowance - this.taken.length;
           this._storageService.saveYearState(this.year, this.allowance, this.taken);
 
@@ -176,7 +180,7 @@ export class App implements OnInit, OnDestroy {
     this._yearSubject.next(nextYear);
 
     if (!this._storageService.hasYearState(nextYear)) {
-      this._storageService.saveYearState(nextYear, this.allowanceControl.value || ALLOWANCE, []);
+      this._storageService.saveYearState(nextYear, this.allowanceControl.value ?? ALLOWANCE, []);
     }
 
     const state: { allowance: number; taken: TuiDay[] } | void =
@@ -206,10 +210,14 @@ export class App implements OnInit, OnDestroy {
   };
 
   public onDayClick(day: TuiDay): void {
-    if (day.isWeekend || this.remaining === 0) return;
+    if (day.isWeekend) return;
 
-    this.taken = this.taken.find((item) => item.daySame(day))
-      ? this.taken.filter((item) => !item.daySame(day))
+    const isTaken: boolean = this.taken.some((item: TuiDay) => item.daySame(day));
+
+    if (!isTaken && this.remaining <= 0) return;
+
+    this.taken = isTaken
+      ? this.taken.filter((item: TuiDay) => !item.daySame(day))
       : this.taken.concat(day);
 
     this.remaining = this.allowance - this.taken.length;

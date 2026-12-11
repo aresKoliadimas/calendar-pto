@@ -64,7 +64,7 @@
       <tui-textfield tuiTheme="dark">
         <label tuiLabel>Enter your PTO</label>
 
-        <input tuiInputNumber [formControl]="allowanceControl" />
+        <input tuiInputNumber [min]="0" [formControl]="allowanceControl" />
       </tui-textfield>
 
       <tui-error [error]="[] | tuiFieldError | async" [formControl]="allowanceControl" />
