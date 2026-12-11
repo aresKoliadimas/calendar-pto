@@ -25,6 +25,7 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import {
   ALLOWANCE,
   CURRENT_YEAR,
+  DEFAULT_CARRY_OVER,
   DEFAULT_COUNTRY,
   END_YEAR,
   LONG_WEEKEND_MARKER,
@@ -151,9 +152,10 @@ export class App implements OnInit, OnDestroy {
     ALLOWANCE,
     Validators.required,
   );
-  public readonly carryOverControl: FormControl<boolean> = new FormControl<boolean>(false, {
-    nonNullable: true,
-  });
+  public readonly carryOverControl: FormControl<boolean> = new FormControl<boolean>(
+    DEFAULT_CARRY_OVER,
+    { nonNullable: true },
+  );
   public readonly countryControl: FormControl<AvailableCountryResponse | string | null> =
     new FormControl<AvailableCountryResponse | string | null>(null);
   public readonly authForm = new FormGroup({
@@ -192,7 +194,7 @@ export class App implements OnInit, OnDestroy {
     b: AvailableCountryResponse,
   ) => a.countryCode === b.countryCode;
 
-  private _carryOver: boolean = false;
+  private _carryOver: boolean = DEFAULT_CARRY_OVER;
   private _publicHolidays: PublicHoliday[] = [];
 
   private readonly destroyStreams$: Subject<void> = new Subject<void>();
@@ -478,7 +480,7 @@ export class App implements OnInit, OnDestroy {
 
     this.allowance = state?.allowance ?? ALLOWANCE;
     this.taken = state?.taken ?? [];
-    this._carryOver = state?.carryOver ?? false;
+    this._carryOver = state?.carryOver ?? DEFAULT_CARRY_OVER;
     this.carriedOver = this._carryOverService.getCarriedOver(year);
     this.months = this._calendarService.rebuildMonths(year);
 

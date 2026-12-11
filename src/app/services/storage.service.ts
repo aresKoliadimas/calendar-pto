@@ -8,7 +8,7 @@ import {
   StoredYearState,
   YearState,
 } from '../interfaces';
-import { DEFAULT_COUNTRY } from '../constants/constants';
+import { DEFAULT_CARRY_OVER, DEFAULT_COUNTRY } from '../constants/constants';
 
 const KEY_PREFIX: string = 'calendar-pto:';
 const COUNTRY_KEY: string = `${KEY_PREFIX}country`;
@@ -63,7 +63,7 @@ export class StorageService {
     return {
       allowance: stored.allowance,
       taken: stored.taken.map(({ day, month }: StoredPtoDay) => new TuiDay(year, month, day)),
-      carryOver: stored.carryOver ?? false,
+      carryOver: stored.carryOver ?? DEFAULT_CARRY_OVER,
     };
   }
 
