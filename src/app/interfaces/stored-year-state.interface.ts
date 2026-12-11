@@ -4,8 +4,11 @@ export interface StoredYearState {
   allowance: number;
   taken: StoredPtoDay[];
   carryOver?: boolean;
-  /** Epoch ms of the last change; the newer copy wins when syncing with the cloud. */
-  updatedAt?: number;
+  /**
+   * Changed on this device and not yet confirmed saved in the cloud. While set, this copy wins
+   * over the cloud's. Device clocks are never compared: they can be wrong.
+   */
+  pending?: boolean;
 }
 
 export interface StoredPtoDay {
@@ -21,7 +24,8 @@ export interface YearState {
 
 export interface StoredCountry {
   code: string;
-  updatedAt: number;
+  /** Changed on this device and not yet confirmed saved in the cloud. */
+  pending: boolean;
 }
 
 /** A change the user made locally, which cloud sync pushes up. */

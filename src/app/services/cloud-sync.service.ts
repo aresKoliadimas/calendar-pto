@@ -8,7 +8,8 @@ import type {
   Unsubscribe,
 } from 'firebase/firestore';
 import { FIREBASE_CONFIG } from '../firebase.config';
-import { StorageChange, StoredCountry, StoredYearState } from '../interfaces';
+import { DEFAULT_CARRY_OVER } from '../constants/constants';
+import { StorageChange, StoredCountry, StoredPtoDay, StoredYearState } from '../interfaces';
 import { StorageService } from './storage.service';
 
 export interface CloudUser {
@@ -17,10 +18,37 @@ export interface CloudUser {
   photoUrl: string | null;
 }
 
+/** A year as the cloud keeps it. updatedAt is the server's time of the last write, for reference. */
+interface CloudYear {
+  allowance: number;
+  taken: StoredPtoDay[];
+  carryOver?: boolean;
+  updatedAt?: unknown;
+}
+
 /** One Firestore document per user: users/{uid}. */
 interface CloudDocument {
-  country?: StoredCountry;
-  years?: Record<string, StoredYearState>;
+  country?: { code: string; updatedAt?: unknown };
+  years?: Record<string, CloudYear>;
+}
+
+/** The parts of a year that matter, without sync bookkeeping. */
+function yearData({ allowance, taken, carryOver }: StoredYearState | CloudYear): StoredYearState {
+  return { allowance, taken, carryOver: carryOver ?? DEFAULT_CARRY_OVER };
+}
+
+function sameYearData(a: StoredYearState | CloudYear, b: StoredYearState | CloudYear): boolean {
+  const days = ({ taken }: StoredYearState | CloudYear): string =>
+    taken
+      .map(({ month, day }: StoredPtoDay) => month * 100 + day)
+      .sort((x: number, y: number) => x - y)
+      .join();
+
+  return (
+    a.allowance === b.allowance &&
+    (a.carryOver ?? DEFAULT_CARRY_OVER) === (b.carryOver ?? DEFAULT_CARRY_OVER) &&
+    days(a) === days(b)
+  );
 }
 
 /** A message to show for a Firebase Auth error code, or null when there is nothing to report. */
@@ -62,7 +90,8 @@ interface FirebaseModules {
 /**
  * Keeps the browser's localStorage in step with the signed-in user's Firestore document.
  * localStorage stays the app's working copy, so the app works the same signed out or offline.
- * For each year (and the country) the copy with the newer `updatedAt` wins.
+ * Device clocks are never compared: edits not yet confirmed by the cloud win until they are,
+ * and otherwise the cloud's copy is the truth, so conflicts follow the order the server got them.
  */
 @Injectable({
   providedIn: 'root',
@@ -189,12 +218,17 @@ export class CloudSyncService {
 
     try {
       const snapshot: DocumentSnapshot = await getDoc(documentRef);
+      const ownsLocalData: boolean = this._storageService.loadSyncedAccount() === user.uid;
 
-      // Merge: the newer side wins per year; anything newer locally goes up.
-      const localChanged: boolean = this._applyCloud(snapshot.data() as CloudDocument | undefined);
-      await this._uploadNewer(documentRef, snapshot.data() as CloudDocument | undefined);
-
+      // From here on, edits are sent as they happen, including any made during the merge.
       this._documentRef = documentRef;
+
+      const localChanged: boolean = await this._mergeOnSignIn(
+        snapshot.data() as CloudDocument | undefined,
+        ownsLocalData,
+      );
+
+      this._storageService.saveSyncedAccount(user.uid);
       this.user.set({
         name: user.displayName || user.email || 'Signed in',
         email: user.email ?? '',
@@ -203,11 +237,9 @@ export class CloudSyncService {
 
       if (localChanged) this._remoteChanges.next();
 
-      // Live updates from the user's other devices. Our own writes echo back first as
-      // pending; they are skipped, and the updatedAt check ignores anything not newer.
+      // Live updates from the user's other devices. Edits of ours that are still on their way
+      // are protected by their pending flag, so every snapshot can be applied.
       this._stopListening = onSnapshot(documentRef, (update: DocumentSnapshot) => {
-        if (update.metadata.hasPendingWrites) return;
-
         if (this._applyCloud(update.data() as CloudDocument | undefined)) {
           this._remoteChanges.next();
         }
@@ -220,69 +252,154 @@ export class CloudSyncService {
     }
   }
 
-  /** Copies anything newer in the cloud into localStorage. Returns whether something changed. */
+  /**
+   * First sync after sign-in. Per year (and for the country):
+   * - only on this device: it goes up;
+   * - changed here for this same account and not saved yet (e.g. offline): it goes up;
+   * - otherwise the account's copy wins, including over data this device had before signing in.
+   * Returns whether local data changed.
+   */
+  private async _mergeOnSignIn(
+    cloud: CloudDocument | undefined,
+    ownsLocalData: boolean,
+  ): Promise<boolean> {
+    const { serverTimestamp, setDoc } = this._modules!.firestore;
+    const upload: CloudDocument = { years: {} };
+    let changed: boolean = false;
+    const years: Set<number> = new Set<number>([
+      ...this._storageService.listStoredYears(),
+      ...Object.keys(cloud?.years ?? {}).map(Number),
+    ]);
+
+    years.forEach((year: number) => {
+      const local: StoredYearState | null = this._storageService.loadStoredYear(year);
+      const remote: CloudYear | undefined = cloud?.years?.[year];
+
+      if (local && (!remote || (local.pending && ownsLocalData))) {
+        upload.years![year] = { ...yearData(local), updatedAt: serverTimestamp() };
+      } else if (remote && (!local || !sameYearData(local, remote))) {
+        this._storageService.writeStoredYear(year, yearData(remote));
+        changed = true;
+      } else if (local?.pending) {
+        // Same as the cloud already: nothing left to save.
+        this._storageService.writeStoredYear(year, yearData(local));
+      }
+    });
+
+    const localCountry: StoredCountry | null = this._storageService.loadStoredCountry();
+
+    if (localCountry && (!cloud?.country || (localCountry.pending && ownsLocalData))) {
+      upload.country = { code: localCountry.code, updatedAt: serverTimestamp() };
+    } else if (cloud?.country && cloud.country.code !== localCountry?.code) {
+      this._storageService.writeCountry({ code: cloud.country.code, pending: false });
+      changed = true;
+    } else if (localCountry?.pending) {
+      this._storageService.writeCountry({ code: localCountry.code, pending: false });
+    }
+
+    if (Object.keys(upload.years!).length || upload.country) {
+      await setDoc(this._documentRef!, upload, { merge: true });
+      this._markSaved(upload);
+    }
+
+    return changed;
+  }
+
+  /**
+   * Copies the cloud's data into localStorage, except where this device has edits the cloud has
+   * not confirmed yet: those were sent after what this snapshot shows, and the server keeps
+   * whichever write reaches it last. Returns whether local data changed.
+   */
   private _applyCloud(cloud: CloudDocument | undefined): boolean {
     let changed: boolean = false;
 
-    Object.entries(cloud?.years ?? {}).forEach(([year, remote]: [string, StoredYearState]) => {
-      const local: StoredYearState | null = this._storageService.loadStoredYear(Number(year));
+    Object.entries(cloud?.years ?? {}).forEach(([key, remote]: [string, CloudYear]) => {
+      const year: number = Number(key);
+      const local: StoredYearState | null = this._storageService.loadStoredYear(year);
 
-      if (!local || (remote.updatedAt ?? 0) > (local.updatedAt ?? 0)) {
-        this._storageService.writeStoredYear(Number(year), remote);
+      if (local?.pending) return;
+
+      if (!local || !sameYearData(local, remote)) {
+        this._storageService.writeStoredYear(year, yearData(remote));
         changed = true;
       }
     });
 
     const localCountry: StoredCountry | null = this._storageService.loadStoredCountry();
 
-    if (cloud?.country && (!localCountry || cloud.country.updatedAt > localCountry.updatedAt)) {
-      this._storageService.writeCountry(cloud.country);
+    if (cloud?.country && !localCountry?.pending && cloud.country.code !== localCountry?.code) {
+      this._storageService.writeCountry({ code: cloud.country.code, pending: false });
       changed = true;
     }
 
     return changed;
   }
 
-  /** Uploads whatever is newer locally than in the cloud (all of it for a new account). */
-  private async _uploadNewer(
-    documentRef: DocumentReference,
-    cloud: CloudDocument | undefined,
-  ): Promise<void> {
-    const upload: CloudDocument = { years: {} };
+  private async _push(change: StorageChange): Promise<void> {
+    if (!this._documentRef || !this._modules) return;
 
-    this._storageService.listStoredYears().forEach((year: number) => {
-      const local: StoredYearState | null = this._storageService.loadStoredYear(year);
-      const remote: StoredYearState | undefined = cloud?.years?.[year];
+    const { serverTimestamp, setDoc } = this._modules.firestore;
+    let update: CloudDocument;
 
-      if (local && (!remote || (local.updatedAt ?? 0) > (remote.updatedAt ?? 0))) {
-        upload.years![year] = local;
+    if (change.kind === 'year') {
+      const local: StoredYearState | null = this._storageService.loadStoredYear(change.year);
+
+      if (!local) return;
+
+      update = { years: { [change.year]: { ...yearData(local), updatedAt: serverTimestamp() } } };
+    } else {
+      const country: StoredCountry | null = this._storageService.loadStoredCountry();
+
+      if (!country) return;
+
+      update = { country: { code: country.code, updatedAt: serverTimestamp() } };
+    }
+
+    try {
+      await setDoc(this._documentRef, update, { merge: true });
+
+      this._markSaved(update);
+      await this._applyLatestFromCache();
+    } catch (error: unknown) {
+      console.error('Cloud sync failed', error);
+      this.error.set('Could not save to the cloud. Your changes are kept on this device.');
+    }
+  }
+
+  /** Clears the pending flag of what was just saved, unless it was edited again meanwhile. */
+  private _markSaved({ years, country }: CloudDocument): void {
+    Object.entries(years ?? {}).forEach(([key, saved]: [string, CloudYear]) => {
+      const local: StoredYearState | null = this._storageService.loadStoredYear(Number(key));
+
+      if (local?.pending && sameYearData(local, saved)) {
+        this._storageService.writeStoredYear(Number(key), yearData(local));
       }
     });
 
     const localCountry: StoredCountry | null = this._storageService.loadStoredCountry();
 
-    if (localCountry && (!cloud?.country || localCountry.updatedAt > cloud.country.updatedAt)) {
-      upload.country = localCountry;
-    }
-
-    if (Object.keys(upload.years!).length || upload.country) {
-      await this._modules!.firestore.setDoc(documentRef, upload, { merge: true });
+    if (country && localCountry?.pending && localCountry.code === country.code) {
+      this._storageService.writeCountry({ code: country.code, pending: false });
     }
   }
 
-  private async _push(change: StorageChange): Promise<void> {
+  /**
+   * Another device's change can arrive while ours is still pending, and is skipped then. Once
+   * ours is confirmed, the cached document holds the server's latest state: apply it.
+   */
+  private async _applyLatestFromCache(): Promise<void> {
     if (!this._documentRef || !this._modules) return;
 
-    const update: CloudDocument =
-      change.kind === 'year'
-        ? { years: { [change.year]: this._storageService.loadStoredYear(change.year)! } }
-        : { country: this._storageService.loadStoredCountry()! };
-
     try {
-      await this._modules.firestore.setDoc(this._documentRef, update, { merge: true });
-    } catch (error: unknown) {
-      console.error('Cloud sync failed', error);
-      this.error.set('Could not save to the cloud. Your changes are kept on this device.');
+      const cached: DocumentSnapshot = await this._modules.firestore.getDocFromCache(
+        this._documentRef,
+      );
+
+      if (this._applyCloud(cached.data() as CloudDocument | undefined)) {
+        this._remoteChanges.next();
+      }
+    } catch {
+      // Not cached: the live listener delivers the latest state instead.
     }
   }
 }

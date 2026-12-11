@@ -12,7 +12,11 @@ import { DEFAULT_CARRY_OVER, DEFAULT_COUNTRY } from '../constants/constants';
 
 const KEY_PREFIX: string = 'calendar-pto:';
 const COUNTRY_KEY: string = `${KEY_PREFIX}country`;
-const COUNTRY_UPDATED_AT_KEY: string = `${KEY_PREFIX}country-updated-at`;
+const COUNTRY_PENDING_KEY: string = `${KEY_PREFIX}country-pending`;
+/** Written by older versions, which compared device clocks. */
+const LEGACY_COUNTRY_UPDATED_AT_KEY: string = `${KEY_PREFIX}country-updated-at`;
+/** The account this browser's data was last synced with. */
+const ACCOUNT_KEY: string = `${KEY_PREFIX}account`;
 const YEAR_KEY_PATTERN: RegExp = /^calendar-pto:(\d{4})$/;
 
 @Injectable({
@@ -49,7 +53,7 @@ export class StorageService {
       allowance,
       taken: taken.map(({ day, month }: TuiDay) => ({ day, month })),
       carryOver,
-      updatedAt: Date.now(),
+      pending: true,
     });
 
     this._changes.next({ kind: 'year', year });
@@ -72,7 +76,7 @@ export class StorageService {
   }
 
   public saveCountry(countryCode: string): void {
-    this.writeCountry({ code: countryCode, updatedAt: Date.now() });
+    this.writeCountry({ code: countryCode, pending: true });
 
     this._changes.next({ kind: 'country' });
   }
@@ -108,12 +112,27 @@ export class StorageService {
 
     if (!code) return null;
 
-    return { code, updatedAt: Number(localStorage.getItem(COUNTRY_UPDATED_AT_KEY)) || 0 };
+    return { code, pending: localStorage.getItem(COUNTRY_PENDING_KEY) === 'true' };
   }
 
-  public writeCountry({ code, updatedAt }: StoredCountry): void {
+  public writeCountry({ code, pending }: StoredCountry): void {
     localStorage.setItem(COUNTRY_KEY, code);
-    localStorage.setItem(COUNTRY_UPDATED_AT_KEY, String(updatedAt));
+    localStorage.removeItem(LEGACY_COUNTRY_UPDATED_AT_KEY);
+
+    if (pending) {
+      localStorage.setItem(COUNTRY_PENDING_KEY, 'true');
+    } else {
+      localStorage.removeItem(COUNTRY_PENDING_KEY);
+    }
+  }
+
+  /** The account this browser's data belongs to, or null if it was never synced. */
+  public loadSyncedAccount(): string | null {
+    return localStorage.getItem(ACCOUNT_KEY);
+  }
+
+  public saveSyncedAccount(uid: string): void {
+    localStorage.setItem(ACCOUNT_KEY, uid);
   }
 
   /** Removes all calendar data from this browser. */
