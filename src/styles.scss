@@ -5,6 +5,13 @@ body {
   margin: 0;
 }
 
+// tui-root paints Taiga's light-theme background and text; keep the app's own dark look.
+app-root > tui-root {
+  color: inherit;
+  font: inherit;
+  border-image: none;
+}
+
 .t-cell {
   color: gray !important;
 

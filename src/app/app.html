@@ -1,75 +1,138 @@
-@if (!isLoading) {
-  <header>
-    <section>
-      <div>
-        <button
-          tuiIconButton
-          appearance="flat-grayscale"
-          iconStart="@tui.chevron-left"
-          size="m"
-          type="button"
-          [disabled]="year === startYear"
-          (click)="onPrevYear()"
-        ></button>
-
-        <h1>{{ year }}</h1>
-
-        <button
-          tuiIconButton
-          appearance="flat-grayscale"
-          iconStart="@tui.chevron-right"
-          size="m"
-          type="button"
-          [disabled]="year === startYear + 10"
-          (click)="onNextYear()"
-        ></button>
-      </div>
-
+<tui-root>
+  @if (!isLoading) {
+    <header class="app-header">
       <section>
-        <h2>Remaining PTO:</h2>
+        <div>
+          <button
+            tuiIconButton
+            appearance="flat-grayscale"
+            iconStart="@tui.chevron-left"
+            size="m"
+            type="button"
+            [disabled]="year === startYear"
+            (click)="onPrevYear()"
+          ></button>
 
-        <span [ngClass]="{ success: remaining > 7, danger: remaining <= 7 }">
-          {{ remaining }}
-        </span>
+          <h1>{{ year }}</h1>
+
+          <button
+            tuiIconButton
+            appearance="flat-grayscale"
+            iconStart="@tui.chevron-right"
+            size="m"
+            type="button"
+            [disabled]="year === endYear"
+            (click)="onNextYear()"
+          ></button>
+        </div>
+
+        <section>
+          <h2>Remaining PTO:</h2>
+
+          <span [ngClass]="{ success: remaining > 7, danger: remaining <= 7 }">
+            {{ remaining }}
+          </span>
+
+          @if (carriedOver > 0) {
+            <tui-icon
+              icon="@tui.info"
+              tuiTooltip="Includes {{ carriedOver }} {{
+                carriedOver === 1 ? 'day' : 'days'
+              }} carried over from {{ year - 1 }}"
+            />
+          }
+        </section>
       </section>
-    </section>
-  </header>
 
-  <div>
-    @for (month of months; track month) {
-      <tui-calendar
-        [title]="hoveredDay || ''"
-        [markerHandler]="markerHandler"
-        [maxViewedMonth]="month"
-        [minViewedMonth]="month"
-        [month]="month"
-        [showAdjacent]="false"
-        [value]="taken"
-        (dayClick)="onDayClick($event)"
-        (hoveredItemChange)="onHoveredDayChange($event)"
-      />
-    }
-  </div>
+      <button
+        tuiIconButton
+        appearance="flat-grayscale"
+        iconStart="@tui.settings"
+        size="m"
+        type="button"
+        (click)="openSettings()"
+      >
+        Settings
+      </button>
+    </header>
 
-  <footer>
-    <div>
+    <div class="app-content">
+      @for (month of months; track month) {
+        <tui-calendar
+          [title]="hoveredDay || ''"
+          [markerHandler]="markerHandler"
+          [maxViewedMonth]="month"
+          [minViewedMonth]="month"
+          [month]="month"
+          [showAdjacent]="false"
+          [value]="taken"
+          (dayClick)="onDayClick($event)"
+          (hoveredItemChange)="onHoveredDayChange($event)"
+        />
+      }
+    </div>
+
+    <footer class="app-footer">
       <div>
         <div class="t-dot"></div>
 
         <span>Public Holidays</span>
       </div>
-    </div>
+    </footer>
+  } @else {
+    <div class="app-content"><tui-loader /></div>
+  }
 
-    <div>
-      <tui-textfield tuiTheme="dark">
-        <label tuiLabel>Enter your PTO</label>
+  <tui-drawer
+    *tuiPopup="isSettingsOpen"
+    class="settings"
+    direction="right"
+    tuiTheme="dark"
+    [overlay]="true"
+    (click.self)="closeSettings()"
+    (document:keydown.escape)="closeSettings()"
+  >
+    <header>
+      <div class="settings-title">
+        <h2>Settings</h2>
 
-        <input tuiInputNumber [min]="0" [formControl]="allowanceControl" />
+        <button
+          tuiIconButton
+          appearance="flat-grayscale"
+          iconStart="@tui.x"
+          size="s"
+          type="button"
+          (click)="closeSettings()"
+        >
+          Close
+        </button>
+      </div>
+    </header>
+
+    <div class="settings-body">
+      <tui-textfield tuiChevron [stringify]="stringifyCountry" [identityMatcher]="matchCountry">
+        <label tuiLabel>Public holidays country</label>
+
+        <input tuiComboBox [formControl]="countryControl" />
+
+        <tui-data-list-wrapper *tuiTextfieldDropdown new [items]="countries | tuiFilterByInput" />
       </tui-textfield>
 
-      <tui-error [error]="[] | tuiFieldError | async" [formControl]="allowanceControl" />
+      <div class="settings-field">
+        <tui-textfield>
+          <label tuiLabel>PTO days for {{ year }}</label>
+
+          <input tuiInputNumber [min]="0" [formControl]="allowanceControl" />
+        </tui-textfield>
+
+        <tui-error [error]="[] | tuiFieldError | async" [formControl]="allowanceControl" />
+      </div>
+
+      <label class="settings-switch">
+        <input tuiSwitch type="checkbox" [formControl]="carryOverControl" />
+
+        Carry remaining days over to {{ year + 1 }}
+      </label>
     </div>
-  </footer>
-} @else {
-  <div><tui-loader /></div>
-}
+  </tui-drawer>
+</tui-root>

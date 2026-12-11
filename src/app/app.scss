@@ -8,9 +8,11 @@
     margin: unset;
   }
 
-  > header {
+  .app-header {
     display: flex;
-    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    gap: 2rem;
     padding: 2rem 5rem;
     margin: 0;
     position: sticky;
@@ -18,6 +20,10 @@
     top: 0;
     z-index: 2;
     border-bottom: 1px var(--tui-border-focus) solid;
+
+    > button {
+      color: rgb(203, 213, 225, 0.5);
+    }
 
     > section {
       display: flex;
@@ -59,11 +65,15 @@
             color: var(--tui-text-negative);
           }
         }
+
+        > tui-icon {
+          color: rgb(203, 213, 225, 0.5);
+        }
       }
     }
   }
 
-  > div {
+  .app-content {
     display: flex;
     flex-wrap: wrap;
     gap: 2rem;
@@ -75,7 +85,7 @@
     }
   }
 
-  > footer {
+  .app-footer {
     display: flex;
     justify-content: space-between;
     padding: 2rem 5rem;
@@ -89,29 +99,48 @@
 
     > div {
       display: flex;
-      flex-direction: column;
-      justify-content: center;
-      gap: 1rem;
+      gap: 2rem;
+      align-items: center;
 
-
-      > tui-textfield {
-        max-width: fit-content;
-      }
-
-      > div {
-        display: flex;
-        gap: 2rem;
-        align-items: center;
-
-        > .t-dot {
-          display: inline-block;
-          inline-size: 0.25rem;
-          block-size: 0.25rem;
-          border-radius: 100%;
-          margin: 0 0 0 1rem;
-          background-color: var(--tui-background-accent-1);
-        }
+      > .t-dot {
+        display: inline-block;
+        inline-size: 0.25rem;
+        block-size: 0.25rem;
+        border-radius: 100%;
+        margin: 0 0 0 1rem;
+        background-color: var(--tui-background-accent-1);
       }
     }
+  }
+
+  .settings {
+    inline-size: 22rem;
+    background: rgb(15, 15, 15);
+    color: rgb(203, 213, 225, 0.8);
+  }
+
+  .settings-title {
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .settings-body {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    padding: 1.5rem;
+  }
+
+  .settings-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .settings-switch {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    cursor: pointer;
   }
 }
