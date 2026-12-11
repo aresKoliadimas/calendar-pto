@@ -63,7 +63,6 @@
 
           <tui-calendar
             class="month-calendar"
-            [title]="hoveredDay || ''"
             [markerHandler]="markerHandler"
             [maxViewedMonth]="month"
             [minViewedMonth]="month"
@@ -72,10 +71,15 @@
             [value]="taken"
             (dayClick)="onDayClick($event)"
             (hoveredItemChange)="onHoveredDayChange($event)"
+            (mouseover)="onCalendarMouseOver($event)"
+            (mouseleave)="onHoveredDayChange(null)"
           />
         </div>
       }
     </div>
+
+    <!-- One shared holiday popover, anchored to whichever day cell is hovered. -->
+    <span [tuiHint]="hoveredDay" [tuiHintHost]="hoveredCell" [tuiHintManual]="!!hoveredDay"></span>
 
     <footer class="app-footer">
       <div>

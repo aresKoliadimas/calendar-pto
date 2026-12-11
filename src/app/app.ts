@@ -32,6 +32,7 @@ import {
   TuiButton,
   TuiCalendar,
   TuiError,
+  TuiHint,
   TuiIcon,
   TuiLoader,
   TuiMarkerHandler,
@@ -85,6 +86,7 @@ interface PublicHoliday {
     TuiMonthPipe,
     TuiButton,
     TuiIcon,
+    TuiHint,
     TuiTextfield,
     TuiInputNumberDirective,
     TuiComboBox,
@@ -130,6 +132,7 @@ export class App implements OnInit, OnDestroy {
   public taken: TuiDay[] = [];
   public countries: AvailableCountriesResponse = [];
   public hoveredDay: string | undefined = undefined;
+  public hoveredCell: HTMLElement | undefined = undefined;
   public markerHandler: TuiMarkerHandler = () => [];
 
   public readonly stringifyCountry: TuiStringHandler<AvailableCountryResponse> = ({
@@ -296,11 +299,20 @@ export class App implements OnInit, OnDestroy {
   }
 
   public onHoveredDayChange(day: TuiDay | null): void {
-    if (!day) return;
+    this.hoveredDay = day
+      ? this._publicHolidays.find(({ day: holiday }: PublicHoliday) => holiday.daySame(day))?.name
+      : undefined;
 
-    this.hoveredDay = this._publicHolidays.find(({ day: holiday }: PublicHoliday) =>
-      holiday.daySame(day),
-    )?.name;
+    this._cdr.markForCheck();
+  }
+
+  public onCalendarMouseOver(event: MouseEvent): void {
+    const cell: HTMLElement | undefined =
+      (event.target as HTMLElement).closest<HTMLElement>('.t-cell') ?? undefined;
+
+    if (cell === this.hoveredCell) return;
+
+    this.hoveredCell = cell;
 
     this._cdr.markForCheck();
   }
