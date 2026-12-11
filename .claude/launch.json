@@ -4,8 +4,9 @@
     {
       "name": "calendar-pto",
       "runtimeExecutable": "/home/areskoliadimas/.nvm/versions/node/v24.16.0/bin/node",
-      "runtimeArgs": ["node_modules/@angular/cli/bin/ng.js", "serve", "--port", "4200"],
-      "port": 4200
+      "runtimeArgs": ["node_modules/@angular/cli/bin/ng.js", "serve"],
+      "port": 4300,
+      "autoPort": false
     }
   ]
 }
