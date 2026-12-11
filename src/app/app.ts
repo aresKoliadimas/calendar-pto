@@ -58,6 +58,7 @@ import {
   distinctUntilChanged,
   filter,
   map,
+  merge,
   of,
   Subject,
   switchMap,
@@ -225,8 +226,9 @@ export class App implements OnInit, OnDestroy {
 
     void this.cloudSync.init();
 
-    // Data arrived from another device (or the user signed out): show what is now stored.
-    this.cloudSync.remoteChanges$
+    // Data arrived from another device or another tab, or the user signed out: show what is
+    // now stored.
+    merge(this.cloudSync.remoteChanges$, this._storageService.otherTabChanges$)
       .pipe(
         tap(() => {
           this._countrySubject.next(this._storageService.loadCountry());

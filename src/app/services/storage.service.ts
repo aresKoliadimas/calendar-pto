@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { TuiDay } from '@taiga-ui/cdk';
-import { Observable, Subject } from 'rxjs';
+import { filter, fromEvent, map, Observable, Subject } from 'rxjs';
 import {
   StorageChange,
   StoredCountry,
@@ -23,6 +23,18 @@ export class StorageService {
 
   /** Local edits only; writes coming from the cloud are silent. */
   public readonly changes$: Observable<StorageChange> = this._changes.asObservable();
+
+  /**
+   * Another tab of this app changed the stored data. Tabs share localStorage, so a cloud update
+   * that another tab already saved looks old here; this is how such a tab learns of it.
+   */
+  public readonly otherTabChanges$: Observable<void> = fromEvent<StorageEvent>(
+    window,
+    'storage',
+  ).pipe(
+    filter(({ key }: StorageEvent) => key === null || key.startsWith(KEY_PREFIX)),
+    map(() => undefined),
+  );
 
   private _storageKey(year: number): string {
     return `${KEY_PREFIX}${year}`;
