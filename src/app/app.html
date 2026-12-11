@@ -142,6 +142,116 @@
 
         Carry remaining days over to {{ year + 1 }}
       </label>
+
+      @if (cloudSync.isAvailable) {
+        <section class="settings-sync">
+          <h3>Cloud sync</h3>
+
+          @if (cloudSync.isBusy()) {
+            <tui-loader size="s" />
+          } @else if (cloudSync.user(); as user) {
+            <div class="settings-user">
+              @if (user.photoUrl) {
+                <img alt="" referrerpolicy="no-referrer" [src]="user.photoUrl" />
+              }
+
+              <div>
+                <div>{{ user.name }}</div>
+
+                <small>{{ user.email }}</small>
+              </div>
+            </div>
+
+            <button
+              tuiButton
+              appearance="secondary"
+              iconStart="@tui.log-out"
+              size="s"
+              type="button"
+              (click)="cloudSync.signOut()"
+            >
+              Sign out
+            </button>
+          } @else {
+            <p>Sign in to keep your PTO in sync across your devices.</p>
+
+            <form class="settings-auth" [formGroup]="authForm" (ngSubmit)="onEmailSubmit()">
+              <div class="settings-field">
+                <tui-textfield>
+                  <label tuiLabel>Email</label>
+
+                  <input tuiTextfield autocomplete="email" formControlName="email" type="email" />
+                </tui-textfield>
+
+                <tui-error
+                  [error]="[] | tuiFieldError | async"
+                  [formControl]="authForm.controls.email"
+                />
+              </div>
+
+              <div class="settings-field">
+                <tui-textfield>
+                  <label tuiLabel>Password</label>
+
+                  <input
+                    tuiTextfield
+                    formControlName="password"
+                    type="password"
+                    [attr.autocomplete]="
+                      authMode === 'register' ? 'new-password' : 'current-password'
+                    "
+                  />
+
+                  <tui-icon tuiPassword />
+                </tui-textfield>
+
+                <tui-error
+                  [error]="[] | tuiFieldError | async"
+                  [formControl]="authForm.controls.password"
+                />
+              </div>
+
+              @if (authMode === 'signIn') {
+                <button tuiLink type="button" (click)="onForgotPassword()">Forgot password?</button>
+              }
+
+              <button tuiButton size="m" type="submit" [loading]="cloudSync.isSubmitting()">
+                {{ authMode === 'signIn' ? 'Sign in' : 'Create account' }}
+              </button>
+
+              <p>
+                {{ authMode === 'signIn' ? "Don't have an account?" : 'Already have an account?' }}
+
+                <button tuiLink type="button" (click)="toggleAuthMode()">
+                  {{ authMode === 'signIn' ? 'Create one' : 'Sign in' }}
+                </button>
+              </p>
+            </form>
+
+            <div class="settings-divider">or</div>
+
+            <button
+              tuiButton
+              appearance="secondary"
+              class="settings-google"
+              iconStart="@tui.log-in"
+              size="m"
+              type="button"
+              (click)="cloudSync.signInWithGoogle()"
+            >
+              Continue with Google
+            </button>
+
+            @if (cloudSync.notice(); as notice) {
+              <p class="settings-notice">{{ notice }}</p>
+            }
+          }
+
+          @if (cloudSync.error(); as error) {
+            <tui-error [error]="error" />
+          }
+        </section>
+      }
     </div>
   </tui-drawer>
 </tui-root>

@@ -8,6 +8,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { TuiDay, TuiIdentityMatcher, TuiMonth, TuiStringHandler } from '@taiga-ui/cdk';
 import {
+  TuiButtonLoading,
   TuiChevron,
   TuiComboBox,
   TuiDataListWrapper,
@@ -15,11 +16,12 @@ import {
   TuiFieldErrorPipe,
   TuiFilterByInputPipe,
   TuiInputNumberDirective,
+  TuiPassword,
   TuiSwitch,
   TuiTooltip,
   tuiValidationErrorsProvider,
 } from '@taiga-ui/kit';
-import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import {
   ALLOWANCE,
   CURRENT_YEAR,
@@ -34,6 +36,7 @@ import {
   TuiError,
   TuiHint,
   TuiIcon,
+  TuiLink,
   TuiLoader,
   TuiMarkerHandler,
   TuiMonthPipe,
@@ -44,6 +47,7 @@ import {
 import {
   CalendarService,
   CarryOverService,
+  CloudSyncService,
   PublicHolidaysService,
   StorageService,
 } from './services';
@@ -100,12 +104,16 @@ interface PublicHoliday {
     TuiError,
     TuiFieldErrorPipe,
     TuiLoader,
+    TuiLink,
+    TuiPassword,
+    TuiButtonLoading,
   ],
   providers: [
-    StorageService,
-    CalendarService,
     tuiValidationErrorsProvider({
       required: 'Required field',
+      email: 'Enter a valid email address',
+      minlength: ({ requiredLength }: { requiredLength: number }) =>
+        `Use at least ${requiredLength} characters`,
     }),
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -122,6 +130,18 @@ export class App implements OnInit, OnDestroy {
   });
   public readonly countryControl: FormControl<AvailableCountryResponse | string | null> =
     new FormControl<AvailableCountryResponse | string | null>(null);
+  public readonly authForm = new FormGroup({
+    email: new FormControl<string>('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.email],
+    }),
+    // Firebase's own minimum password length.
+    password: new FormControl<string>('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.minLength(6)],
+    }),
+  });
+  public authMode: 'signIn' | 'register' = 'signIn';
   public isLoading: boolean = true;
   public isSettingsOpen: boolean = false;
   public year: number = CURRENT_YEAR;
@@ -192,6 +212,7 @@ export class App implements OnInit, OnDestroy {
     private readonly _calendarService: CalendarService,
     private readonly _carryOverService: CarryOverService,
     private readonly _publicHolidaysService: PublicHolidaysService,
+    public readonly cloudSync: CloudSyncService,
   ) {
     this._countrySubject.next(this._storageService.loadCountry());
     this._loadYear(this.year);
@@ -201,6 +222,22 @@ export class App implements OnInit, OnDestroy {
     this._holidays$.subscribe();
 
     this._yearSubject.next(this.year);
+
+    void this.cloudSync.init();
+
+    // Data arrived from another device (or the user signed out): show what is now stored.
+    this.cloudSync.remoteChanges$
+      .pipe(
+        tap(() => {
+          this._countrySubject.next(this._storageService.loadCountry());
+          this._resetCountryControl();
+          this._loadYear(this.year);
+
+          this._cdr.markForCheck();
+        }),
+        takeUntil(this.destroyStreams$),
+      )
+      .subscribe();
 
     this._publicHolidaysService
       .getAvailableCountries$()
@@ -313,6 +350,45 @@ export class App implements OnInit, OnDestroy {
     if (cell === this.hoveredCell) return;
 
     this.hoveredCell = cell;
+
+    this._cdr.markForCheck();
+  }
+
+  public toggleAuthMode(): void {
+    this.authMode = this.authMode === 'signIn' ? 'register' : 'signIn';
+
+    this.cloudSync.error.set(null);
+    this.cloudSync.notice.set(null);
+  }
+
+  public async onEmailSubmit(): Promise<void> {
+    if (this.authForm.invalid) {
+      this.authForm.markAllAsTouched();
+
+      return;
+    }
+
+    const { email, password } = this.authForm.getRawValue();
+
+    await (this.authMode === 'signIn'
+      ? this.cloudSync.signInWithEmail(email, password)
+      : this.cloudSync.registerWithEmail(email, password));
+
+    if (!this.cloudSync.error()) this.authForm.reset();
+
+    this._cdr.markForCheck();
+  }
+
+  public async onForgotPassword(): Promise<void> {
+    const { email } = this.authForm.controls;
+
+    if (email.invalid) {
+      email.markAsTouched();
+
+      return;
+    }
+
+    await this.cloudSync.sendPasswordReset(email.value);
 
     this._cdr.markForCheck();
   }
