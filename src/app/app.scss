@@ -83,6 +83,23 @@
     > tui-loader {
       margin: 20% 0;
     }
+
+    > .month {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+
+      > .month-title {
+        padding-top: 1rem;
+        font: var(--tui-font-text-l);
+        font-weight: bold;
+      }
+
+      // Taiga's 20.25rem minimum height includes its own title bar (2.75rem), which is hidden.
+      > tui-calendar {
+        min-block-size: 17.5rem;
+      }
+    }
   }
 
   .app-footer {

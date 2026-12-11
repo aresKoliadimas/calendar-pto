@@ -58,17 +58,22 @@
 
     <div class="app-content">
       @for (month of months; track month) {
-        <tui-calendar
-          [title]="hoveredDay || ''"
-          [markerHandler]="markerHandler"
-          [maxViewedMonth]="month"
-          [minViewedMonth]="month"
-          [month]="month"
-          [showAdjacent]="false"
-          [value]="taken"
-          (dayClick)="onDayClick($event)"
-          (hoveredItemChange)="onHoveredDayChange($event)"
-        />
+        <div class="month">
+          <h3 class="month-title">{{ month | tuiMonth | async }}</h3>
+
+          <tui-calendar
+            class="month-calendar"
+            [title]="hoveredDay || ''"
+            [markerHandler]="markerHandler"
+            [maxViewedMonth]="month"
+            [minViewedMonth]="month"
+            [month]="month"
+            [showAdjacent]="false"
+            [value]="taken"
+            (dayClick)="onDayClick($event)"
+            (hoveredItemChange)="onHoveredDayChange($event)"
+          />
+        </div>
       }
     </div>
 

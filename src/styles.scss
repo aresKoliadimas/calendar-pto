@@ -12,6 +12,11 @@ app-root > tui-root {
   border-image: none;
 }
 
+// Taiga's month title also shows the year; the app renders its own month-only title instead.
+.month-calendar .t-pagination {
+  display: none;
+}
+
 .t-cell {
   color: gray !important;
 
