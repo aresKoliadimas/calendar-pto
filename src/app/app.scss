@@ -66,8 +66,15 @@
           }
         }
 
+        // Same color as the "Remaining PTO:" label. Taiga paints the glyph on the
+        // pseudo-elements with its own light-theme color, so they inherit explicitly.
         > tui-icon {
-          color: rgb(203, 213, 225, 0.5);
+          color: inherit;
+
+          &::before,
+          &::after {
+            color: inherit;
+          }
         }
       }
     }
