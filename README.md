@@ -46,6 +46,16 @@ ng build
 
 This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
 
+## Installable app (PWA)
+
+Production builds include a service worker (`ngsw-config.json`) and a web manifest (`public/manifest.webmanifest`), so the app can be installed from the browser and opens offline. The app's code and icons are cached on install. Public holidays and Taiga icons are cached the first time they load. The service worker is off under `ng serve`. To try it locally, serve the production build:
+
+```bash
+ng build && python3 -m http.server 4301 --directory dist/calendar-pto/browser
+```
+
+A new release downloads in the background. The app switches to it the next time it goes to the background (`src/app/services/app-update.service.ts`). The icons in `public/icons/` are drawn for this app.
+
 ## Running unit tests
 
 To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
