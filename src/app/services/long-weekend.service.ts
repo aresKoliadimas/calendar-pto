@@ -18,8 +18,6 @@ export interface LongWeekendOptions {
   taken: TuiDay[];
   /** Only days after this one are suggested. */
   after: TuiDay;
-  /** PTO days left; suggestions that need more are left out. */
-  budget: number;
 }
 
 /**
@@ -43,7 +41,7 @@ interface ScannedDay {
 export class LongWeekendService {
   public findSuggestions(
     year: number,
-    { holidays, taken, after, budget }: LongWeekendOptions,
+    { holidays, taken, after }: LongWeekendOptions,
   ): LongWeekendSuggestion[] {
     const isHoliday = (day: TuiDay): boolean => holidays.some((item: TuiDay) => item.daySame(day));
     const isTaken = (day: TuiDay): boolean => taken.some((item: TuiDay) => item.daySame(day));
@@ -85,7 +83,7 @@ export class LongWeekendService {
       const gap: ScannedDay[] = days.slice(gapStart, gapEnd + 1);
 
       if (gapStart === 0 || index === days.length) continue;
-      if (gap.length > MAX_DAYS_TO_BOOK || gap.length > budget) continue;
+      if (gap.length > MAX_DAYS_TO_BOOK) continue;
       if (gap.some(({ day }: ScannedDay) => day.year !== year || !day.dayAfter(after))) continue;
 
       let breakStart: number = gapStart;

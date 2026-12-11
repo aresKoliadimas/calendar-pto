@@ -135,13 +135,12 @@
       gap: 2rem;
       align-items: center;
 
-      > .t-dot {
-        display: inline-block;
-        inline-size: 0.25rem;
-        block-size: 0.25rem;
-        border-radius: 100%;
-        margin: 0 0 0 1rem;
-        background-color: var(--tui-background-accent-1);
+      > .holiday-swatch {
+        inline-size: 0.75rem;
+        block-size: 0.75rem;
+        border-radius: 0.25rem;
+        margin-inline-start: 1rem;
+        box-shadow: inset 0 0 0 0.125rem var(--app-holiday);
       }
 
       > .long-weekend-swatch {

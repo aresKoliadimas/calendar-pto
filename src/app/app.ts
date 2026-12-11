@@ -28,8 +28,8 @@ import {
   DEFAULT_CARRY_OVER,
   DEFAULT_COUNTRY,
   END_YEAR,
+  HOLIDAY_MARKER,
   LONG_WEEKEND_MARKER,
-  ONE_DOT,
   START_YEAR,
 } from './constants/constants';
 import {
@@ -527,13 +527,12 @@ export class App implements OnInit, OnDestroy {
           holidays,
           taken: this.taken,
           after: TuiDay.currentLocal(),
-          budget: this.remaining,
         })
       : [];
 
     // A new function each time, so the calendars redraw their markers.
     this.markerHandler = (day: TuiDay) => {
-      if (holidays.some((holiday: TuiDay) => holiday.daySame(day))) return ONE_DOT;
+      if (holidays.some((holiday: TuiDay) => holiday.daySame(day))) return HOLIDAY_MARKER;
 
       return this._findSuggestion(day) ? LONG_WEEKEND_MARKER : [];
     };

@@ -1,4 +1,5 @@
 :root {
+  --app-holiday: rgb(96, 165, 250);
   --app-long-weekend: rgb(251, 191, 36);
 }
 
@@ -41,8 +42,22 @@ app-root > tui-root {
   }
 }
 
-// Long-weekend picks. Taiga's calendar has no per-day class, so the app gives these days a marker
-// with its own color (LONG_WEEKEND_MARKER) and the cell is found by that marker's inline style.
+// Taiga's calendar has no per-day class, so the app gives holidays and long-weekend picks a marker
+// with its own color (HOLIDAY_MARKER, LONG_WEEKEND_MARKER) and finds the cell by that marker's
+// inline style. The dot itself is hidden.
+
+// Public holidays: a blue outline, drawn on the cell's background layer so Taiga's mask keeps it.
+.t-cell:has(> .t-dots > .t-dot[style*='--app-holiday']) {
+  &::before {
+    box-shadow: inset 0 0 0 0.125rem var(--app-holiday);
+  }
+
+  > .t-dots {
+    display: none;
+  }
+}
+
+// Long-weekend picks.
 .t-cell:has(> .t-dots > .t-dot[style*='--app-long-weekend']) {
   color: var(--app-long-weekend) !important;
   font-weight: bold;
