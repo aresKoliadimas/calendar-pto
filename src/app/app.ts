@@ -27,6 +27,7 @@ import {
   CURRENT_YEAR,
   DEFAULT_COUNTRY,
   END_YEAR,
+  LONG_WEEKEND_MARKER,
   ONE_DOT,
   START_YEAR,
 } from './constants/constants';
@@ -48,6 +49,8 @@ import {
   CalendarService,
   CarryOverService,
   CloudSyncService,
+  LongWeekendService,
+  LongWeekendSuggestion,
   PublicHolidaysService,
   StorageService,
 } from './services';
@@ -76,6 +79,28 @@ import {
 interface PublicHoliday {
   name: string;
   day: TuiDay;
+}
+
+/** "1–4 May", "29 Apr – 3 May" or "28 Dec 2026 – 3 Jan 2027". */
+function formatDayRange(start: TuiDay, end: TuiDay): string {
+  const format = (day: TuiDay, options: Intl.DateTimeFormatOptions): string =>
+    new Date(day.year, day.month, day.day).toLocaleDateString('en-GB', options);
+
+  if (start.year !== end.year) {
+    const withYear: Intl.DateTimeFormatOptions = {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    };
+
+    return `${format(start, withYear)} – ${format(end, withYear)}`;
+  }
+
+  if (start.month === end.month) {
+    return `${start.day}–${format(end, { day: 'numeric', month: 'short' })}`;
+  }
+
+  return `${format(start, { day: 'numeric', month: 'short' })} – ${format(end, { day: 'numeric', month: 'short' })}`;
 }
 
 @Component({
@@ -152,9 +177,12 @@ export class App implements OnInit, OnDestroy {
   public remaining: number = 0;
   public taken: TuiDay[] = [];
   public countries: AvailableCountriesResponse = [];
-  public hoveredDay: string | undefined = undefined;
+  /** Text for the popover on the hovered day: a holiday's name or a long-weekend tip. */
+  public hoverHint: string | undefined = undefined;
   public hoveredCell: HTMLElement | undefined = undefined;
   public markerHandler: TuiMarkerHandler = () => [];
+  public isLongWeekendFinderOn: boolean = false;
+  public longWeekendSuggestions: LongWeekendSuggestion[] = [];
 
   public readonly stringifyCountry: TuiStringHandler<AvailableCountryResponse> = ({
     name,
@@ -199,8 +227,9 @@ export class App implements OnInit, OnDestroy {
     ),
     tap((holidays: PublicHoliday[]) => {
       this._publicHolidays = holidays;
-      this.markerHandler = this._createMarkerHandler(holidays);
       this.isLoading = false;
+
+      this._refreshMarkers();
 
       this._cdr.markForCheck();
     }),
@@ -213,6 +242,7 @@ export class App implements OnInit, OnDestroy {
     private readonly _calendarService: CalendarService,
     private readonly _carryOverService: CarryOverService,
     private readonly _publicHolidaysService: PublicHolidaysService,
+    private readonly _longWeekendService: LongWeekendService,
     public readonly cloudSync: CloudSyncService,
   ) {
     this._countrySubject.next(this._storageService.loadCountry());
@@ -234,6 +264,7 @@ export class App implements OnInit, OnDestroy {
           this._countrySubject.next(this._storageService.loadCountry());
           this._resetCountryControl();
           this._loadYear(this.year);
+          this._refreshMarkers();
 
           this._cdr.markForCheck();
         }),
@@ -280,6 +311,7 @@ export class App implements OnInit, OnDestroy {
           this.allowance = value;
           this._updateRemaining();
           this._saveYearState();
+          this._refreshMarkers();
 
           this._cdr.markForCheck();
         }),
@@ -333,14 +365,30 @@ export class App implements OnInit, OnDestroy {
 
     this._updateRemaining();
     this._saveYearState();
+    this._refreshMarkers();
 
-    this._cdr.markForCheck();
+    // The clicked day is still hovered: drop a long-weekend tip that no longer applies.
+    this.onHoveredDayChange(day);
+  }
+
+  public toggleLongWeekendFinder(): void {
+    this.isLongWeekendFinderOn = !this.isLongWeekendFinderOn;
+
+    this._refreshMarkers();
   }
 
   public onHoveredDayChange(day: TuiDay | null): void {
-    this.hoveredDay = day
-      ? this._publicHolidays.find(({ day: holiday }: PublicHoliday) => holiday.daySame(day))?.name
-      : undefined;
+    if (!day) {
+      this.hoverHint = undefined;
+    } else {
+      const holiday: PublicHoliday | undefined = this._publicHolidays.find(
+        ({ day: holidayDay }: PublicHoliday) => holidayDay.daySame(day),
+      );
+      const suggestion: LongWeekendSuggestion | undefined = this._findSuggestion(day);
+
+      this.hoverHint =
+        holiday?.name ?? (suggestion ? this._describeSuggestion(suggestion) : undefined);
+    }
 
     this._cdr.markForCheck();
   }
@@ -468,8 +516,38 @@ export class App implements OnInit, OnDestroy {
     this.countryControl.setValue(country, { emitEvent: false });
   }
 
-  private _createMarkerHandler(holidays: PublicHoliday[]): TuiMarkerHandler {
-    return (day: TuiDay) =>
-      holidays.some(({ day: holiday }: PublicHoliday) => holiday.daySame(day)) ? ONE_DOT : [];
+  /** Rebuilds the calendar dots and highlights after holidays, bookings or the finder change. */
+  private _refreshMarkers(): void {
+    const holidays: TuiDay[] = this._publicHolidays.map(({ day }: PublicHoliday) => day);
+
+    this.longWeekendSuggestions = this.isLongWeekendFinderOn
+      ? this._longWeekendService.findSuggestions(this.year, {
+          holidays,
+          taken: this.taken,
+          after: TuiDay.currentLocal(),
+          budget: this.remaining,
+        })
+      : [];
+
+    // A new function each time, so the calendars redraw their markers.
+    this.markerHandler = (day: TuiDay) => {
+      if (holidays.some((holiday: TuiDay) => holiday.daySame(day))) return ONE_DOT;
+
+      return this._findSuggestion(day) ? LONG_WEEKEND_MARKER : [];
+    };
+
+    this._cdr.markForCheck();
+  }
+
+  private _findSuggestion(day: TuiDay): LongWeekendSuggestion | undefined {
+    return this.longWeekendSuggestions.find(({ days }: LongWeekendSuggestion) =>
+      days.some((item: TuiDay) => item.daySame(day)),
+    );
+  }
+
+  private _describeSuggestion({ days, start, end, daysOff }: LongWeekendSuggestion): string {
+    const toBook: string = days.length === 1 ? 'this day' : `these ${days.length} days`;
+
+    return `Book ${toBook}, get ${daysOff} days off in a row (${formatDayRange(start, end)})`;
   }
 }

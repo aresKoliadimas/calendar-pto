@@ -21,8 +21,17 @@
     z-index: 2;
     border-bottom: 1px var(--tui-border-focus) solid;
 
-    > button {
-      color: rgb(203, 213, 225, 0.5);
+    > .app-header-actions {
+      display: flex;
+      gap: 0.5rem;
+
+      > button {
+        color: rgb(203, 213, 225, 0.5);
+
+        &.active {
+          color: var(--app-long-weekend);
+        }
+      }
     }
 
     > section {
@@ -133,6 +142,15 @@
         border-radius: 100%;
         margin: 0 0 0 1rem;
         background-color: var(--tui-background-accent-1);
+      }
+
+      > .long-weekend-swatch {
+        inline-size: 0.75rem;
+        block-size: 0.75rem;
+        border-radius: 0.25rem;
+        margin-inline-start: 1rem;
+        background: color-mix(in srgb, var(--app-long-weekend) 35%, transparent);
+        outline: 1px solid var(--app-long-weekend);
       }
     }
   }

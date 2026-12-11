@@ -1,3 +1,7 @@
+:root {
+  --app-long-weekend: rgb(251, 191, 36);
+}
+
 body {
   background: rgb(5, 5, 5);
   color: rgb(203, 213, 225, 0.5);
@@ -34,5 +38,20 @@ app-root > tui-root {
     font-weight: bold;
     background: rgb(203, 213, 225, 0.5);
     border-radius: 0.625rem;
+  }
+}
+
+// Long-weekend picks. Taiga's calendar has no per-day class, so the app gives these days a marker
+// with its own color (LONG_WEEKEND_MARKER) and the cell is found by that marker's inline style.
+.t-cell:has(> .t-dots > .t-dot[style*='--app-long-weekend']) {
+  color: var(--app-long-weekend) !important;
+  font-weight: bold;
+
+  &::before {
+    background: color-mix(in srgb, var(--app-long-weekend) 25%, transparent);
+  }
+
+  > .t-dots {
+    display: none;
   }
 }

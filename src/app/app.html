@@ -44,16 +44,32 @@
         </section>
       </section>
 
-      <button
-        tuiIconButton
-        appearance="flat-grayscale"
-        iconStart="@tui.settings"
-        size="m"
-        type="button"
-        (click)="openSettings()"
-      >
-        Settings
-      </button>
+      <div class="app-header-actions">
+        <button
+          tuiIconButton
+          appearance="flat-grayscale"
+          iconStart="@tui.tree-palm"
+          size="m"
+          type="button"
+          [attr.aria-pressed]="isLongWeekendFinderOn"
+          [class.active]="isLongWeekendFinderOn"
+          [tuiHint]="isLongWeekendFinderOn ? 'Hide long-weekend picks' : 'Show long-weekend picks'"
+          (click)="toggleLongWeekendFinder()"
+        >
+          Long-weekend finder
+        </button>
+
+        <button
+          tuiIconButton
+          appearance="flat-grayscale"
+          iconStart="@tui.settings"
+          size="m"
+          type="button"
+          (click)="openSettings()"
+        >
+          Settings
+        </button>
+      </div>
     </header>
 
     <div class="app-content">
@@ -78,14 +94,26 @@
       }
     </div>
 
-    <!-- One shared holiday popover, anchored to whichever day cell is hovered. -->
-    <span [tuiHint]="hoveredDay" [tuiHintHost]="hoveredCell" [tuiHintManual]="!!hoveredDay"></span>
+    <!-- One shared popover for holidays and long-weekend picks, anchored to the hovered day. -->
+    <span [tuiHint]="hoverHint" [tuiHintHost]="hoveredCell" [tuiHintManual]="!!hoverHint"></span>
 
     <footer class="app-footer">
       <div>
         <div class="t-dot"></div>
 
         <span>Public Holidays</span>
+
+        @if (isLongWeekendFinderOn) {
+          <div class="long-weekend-swatch"></div>
+
+          <span>
+            @if (longWeekendSuggestions.length) {
+              Long-weekend picks: hover one to see the break
+            } @else {
+              No long-weekend picks left in {{ year }}
+            }
+          </span>
+        }
       </div>
     </footer>
   } @else {
@@ -158,7 +186,10 @@
               <div>
                 <div>{{ user.name }}</div>
 
-                <small>{{ user.email }}</small>
+                <!-- Email accounts have no display name, so the name line already shows the email. -->
+                @if (user.email !== user.name) {
+                  <small>{{ user.email }}</small>
+                }
               </div>
             </div>
 
